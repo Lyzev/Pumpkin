@@ -1824,6 +1824,411 @@ pub fn deserialize_java_serverbound_packet(
     }
 }
 
+#[must_use]
+pub fn deserialize_java_clientbound_packet(
+    state: ConnectionState,
+    id: i32,
+    mut payload: &[u8],
+    version: JavaMinecraftVersion,
+) -> Option<ClientboundPacket> {
+    match state {
+        ConnectionState::Config => match id {
+            id if id == pumpkin_protocol::java::client::config::CConfigPing::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::config::CConfigPing as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::ConfigCConfigPing(
+                    crate::pumpkin::plugin::java_packets::ConfigCConfigPing {
+                        id: p.id.try_into().ok()?,
+                    },
+                ))
+            }
+            _ => None,
+        },
+        ConnectionState::Login => match id {
+            id if id == pumpkin_protocol::java::client::login::CApplyOptions::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::login::CApplyOptions as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::LoginCApplyOptions(
+                    crate::pumpkin::plugin::java_packets::LoginCApplyOptions {
+                        options: p.options.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::login::CLoginDisconnect::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::login::CLoginDisconnect as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::LoginCLoginDisconnect(
+                    crate::pumpkin::plugin::java_packets::LoginCLoginDisconnect {
+                        json_reason: p.json_reason.into(),
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::login::CSetCompression::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::login::CSetCompression as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::LoginCSetCompression(
+                    crate::pumpkin::plugin::java_packets::LoginCSetCompression {
+                        threshold: p.threshold.0.try_into().ok()?,
+                    },
+                ))
+            }
+            _ => None,
+        },
+        ConnectionState::Play => match id {
+            id if id == pumpkin_protocol::java::client::play::CBlockEntityData::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CBlockEntityData as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CBlockEntityData(
+                    crate::pumpkin::plugin::java_packets::CBlockEntityData {
+                        location: (p.location.0.x, p.location.0.y, p.location.0.z),
+                        r_type: p.r#type.0.try_into().ok()?,
+                        nbt_data: p.nbt_data.to_vec(),
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CChangeDifficulty::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CChangeDifficulty as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CChangeDifficulty(
+                    crate::pumpkin::plugin::java_packets::CChangeDifficulty {
+                        difficulty: p.difficulty.try_into().ok()?,
+                        locked: p.locked.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CCloseContainer::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CCloseContainer as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CCloseContainer(
+                    crate::pumpkin::plugin::java_packets::CCloseContainer {
+                        sync_id: p.sync_id.0.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CDebugBlockValue::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CDebugBlockValue as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CDebugBlockValue(
+                    crate::pumpkin::plugin::java_packets::CDebugBlockValue {
+                        pos: (p.pos.0.x, p.pos.0.y, p.pos.0.z),
+                        name: p.name.into(),
+                        value: p.value.into(),
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CDebugEntityValue::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CDebugEntityValue as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CDebugEntityValue(
+                    crate::pumpkin::plugin::java_packets::CDebugEntityValue {
+                        entity_id: p.entity_id.0.try_into().ok()?,
+                        name: p.name.into(),
+                        value: p.value.into(),
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CDebugEvent::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CDebugEvent as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CDebugEvent(
+                    crate::pumpkin::plugin::java_packets::CDebugEvent {
+                        name: p.name.into(),
+                        data: p.data.iter().map(|v| *v as _).collect(),
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CDisplayObjective::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CDisplayObjective as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CDisplayObjective(
+                    crate::pumpkin::plugin::java_packets::CDisplayObjective {
+                        position: p.position.0.try_into().ok()?,
+                        score_name: p.score_name.into(),
+                    },
+                ))
+            }
+            id if id
+                == pumpkin_protocol::java::client::play::CSetEntityMetadata::to_id(version) =>
+            {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CSetEntityMetadata as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CSetEntityMetadata(
+                    crate::pumpkin::plugin::java_packets::CSetEntityMetadata {
+                        entity_id: p.entity_id.0.try_into().ok()?,
+                        metadata: p.metadata.to_vec(),
+                    },
+                ))
+            }
+            id if id
+                == pumpkin_protocol::java::client::play::CGameTestHighlightPos::to_id(version) =>
+            {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CGameTestHighlightPos as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CGameTestHighlightPos(
+                    crate::pumpkin::plugin::java_packets::CGameTestHighlightPos {
+                        pos: (p.pos.0.x, p.pos.0.y, p.pos.0.z),
+                        color: p.color.try_into().ok()?,
+                        label: p.label.into(),
+                        duration_ms: p.duration_ms.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id
+                == pumpkin_protocol::java::client::play::CGameTestRelativePos::to_id(version) =>
+            {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CGameTestRelativePos as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CGameTestRelativePos(
+                    crate::pumpkin::plugin::java_packets::CGameTestRelativePos {
+                        absolute_pos: (p.absolute_pos.0.x, p.absolute_pos.0.y, p.absolute_pos.0.z),
+                        relative_pos: (p.relative_pos.0.x, p.relative_pos.0.y, p.relative_pos.0.z),
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CHeadRot::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CHeadRot as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CHeadRot(
+                    crate::pumpkin::plugin::java_packets::CHeadRot {
+                        entity_id: p.entity_id.0.try_into().ok()?,
+                        head_yaw: p.head_yaw.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CKeepAlive::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CKeepAlive as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CKeepAlive(
+                    crate::pumpkin::plugin::java_packets::CKeepAlive {
+                        keep_alive_id: p.keep_alive_id.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CMoveVehicle::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CMoveVehicle as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CMoveVehicle(
+                    crate::pumpkin::plugin::java_packets::CMoveVehicle {
+                        x: p.x.try_into().ok()?,
+                        y: p.y.try_into().ok()?,
+                        z: p.z.try_into().ok()?,
+                        yaw: p.yaw.try_into().ok()?,
+                        pitch: p.pitch.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::COpenSignEditor::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::COpenSignEditor as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::COpenSignEditor(
+                    crate::pumpkin::plugin::java_packets::COpenSignEditor {
+                        location: (p.location.0.x, p.location.0.y, p.location.0.z),
+                        is_front_text: p.is_front_text.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CParticle::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CParticle as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CParticle(
+                    crate::pumpkin::plugin::java_packets::CParticle {
+                        force_spawn: p.force_spawn.try_into().ok()?,
+                        important: p.important.try_into().ok()?,
+                        position: (p.position.x as _, p.position.y as _, p.position.z as _),
+                        offset: (p.offset.x as _, p.offset.y as _, p.offset.z as _),
+                        max_speed: p.max_speed.try_into().ok()?,
+                        particle_count: p.particle_count.try_into().ok()?,
+                        particle_id: p.particle_id.0.try_into().ok()?,
+                        data: p.data.iter().map(|v| *v as _).collect(),
+                    },
+                ))
+            }
+            id if id
+                == pumpkin_protocol::java::client::play::CPlayerSpawnPosition::to_id(version) =>
+            {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CPlayerSpawnPosition as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CPlayerSpawnPosition(
+                    crate::pumpkin::plugin::java_packets::CPlayerSpawnPosition {
+                        dimension_name: p.dimension_name.into(),
+                        location: (p.location.0.x, p.location.0.y, p.location.0.z),
+                        yaw: p.yaw.try_into().ok()?,
+                        pitch: p.pitch.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CRecipeBookRemove::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CRecipeBookRemove as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CRecipeBookRemove(
+                    crate::pumpkin::plugin::java_packets::CRecipeBookRemove {
+                        recipes: p.recipes.iter().map(|v| v.0 as _).collect(),
+                    },
+                ))
+            }
+            id if id
+                == pumpkin_protocol::java::client::play::CSetChunkCacheRadius::to_id(version) =>
+            {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CSetChunkCacheRadius as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CSetChunkCacheRadius(
+                    crate::pumpkin::plugin::java_packets::CSetChunkCacheRadius {
+                        radius: p.radius.0.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id
+                == pumpkin_protocol::java::client::play::CSetContainerProperty::to_id(version) =>
+            {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CSetContainerProperty as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CSetContainerProperty(
+                    crate::pumpkin::plugin::java_packets::CSetContainerProperty {
+                        window_id: p.window_id.0.try_into().ok()?,
+                        property: p.property.try_into().ok()?,
+                        value: p.value.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CSetEntityLink::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CSetEntityLink as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CSetEntityLink(
+                    crate::pumpkin::plugin::java_packets::CSetEntityLink {
+                        attached_entity_id: p.attached_entity_id.try_into().ok()?,
+                        holding_entity_id: p.holding_entity_id.try_into().ok()?,
+                        leash: p.leash.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CSetExperience::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CSetExperience as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CSetExperience(
+                    crate::pumpkin::plugin::java_packets::CSetExperience {
+                        progress: p.progress.try_into().ok()?,
+                        level: p.level.0.try_into().ok()?,
+                        total_experience: p.total_experience.0.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CSetHealth::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CSetHealth as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CSetHealth(
+                    crate::pumpkin::plugin::java_packets::CSetHealth {
+                        health: p.health.try_into().ok()?,
+                        food: p.food.0.try_into().ok()?,
+                        food_saturation: p.food_saturation.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id
+                == pumpkin_protocol::java::client::play::CSetSimulationDistance::to_id(version) =>
+            {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CSetSimulationDistance as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CSetSimulationDistance(
+                    crate::pumpkin::plugin::java_packets::CSetSimulationDistance {
+                        simulation_distance: p.simulation_distance.0.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CTakeItemEntity::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CTakeItemEntity as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CTakeItemEntity(
+                    crate::pumpkin::plugin::java_packets::CTakeItemEntity {
+                        entity_id: p.entity_id.0.try_into().ok()?,
+                        collector_entity_id: p.collector_entity_id.0.try_into().ok()?,
+                        stack_amount: p.stack_amount.0.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CUnloadChunk::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CUnloadChunk as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CUnloadChunk(
+                    crate::pumpkin::plugin::java_packets::CUnloadChunk {
+                        x: p.x.try_into().ok()?,
+                        z: p.z.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CUpdateEntityPos::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CUpdateEntityPos as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CUpdateEntityPos(
+                    crate::pumpkin::plugin::java_packets::CUpdateEntityPos {
+                        entity_id: p.entity_id.0.try_into().ok()?,
+                        delta: (p.delta.x as _, p.delta.y as _, p.delta.z as _),
+                        on_ground: p.on_ground.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id
+                == pumpkin_protocol::java::client::play::CUpdateEntityPosRot::to_id(version) =>
+            {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CUpdateEntityPosRot as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CUpdateEntityPosRot(
+                    crate::pumpkin::plugin::java_packets::CUpdateEntityPosRot {
+                        entity_id: p.entity_id.0.try_into().ok()?,
+                        delta: (p.delta.x as _, p.delta.y as _, p.delta.z as _),
+                        yaw: p.yaw.try_into().ok()?,
+                        pitch: p.pitch.try_into().ok()?,
+                        on_ground: p.on_ground.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CUpdateEntityRot::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CUpdateEntityRot as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CUpdateEntityRot(
+                    crate::pumpkin::plugin::java_packets::CUpdateEntityRot {
+                        entity_id: p.entity_id.0.try_into().ok()?,
+                        yaw: p.yaw.try_into().ok()?,
+                        pitch: p.pitch.try_into().ok()?,
+                        on_ground: p.on_ground.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::play::CUpdateRecipes::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::play::CUpdateRecipes as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::CUpdateRecipes(
+                    crate::pumpkin::plugin::java_packets::CUpdateRecipes {
+                        raw_data: p.raw_data.iter().map(|v| *v as _).collect(),
+                    },
+                ))
+            }
+            _ => None,
+        },
+        ConnectionState::Status => match id {
+            id if id == pumpkin_protocol::java::client::status::CPingResponse::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::status::CPingResponse as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::StatusCPingResponse(
+                    crate::pumpkin::plugin::java_packets::StatusCPingResponse {
+                        payload: p.payload.try_into().ok()?,
+                    },
+                ))
+            }
+            id if id == pumpkin_protocol::java::client::status::CStatusResponse::to_id(version) => {
+                use pumpkin_protocol::ServerPacket;
+                let p = <pumpkin_protocol::java::client::status::CStatusResponse as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ClientboundPacket::StatusCStatusResponse(
+                    crate::pumpkin::plugin::java_packets::StatusCStatusResponse {
+                        json_response: p.json_response.into(),
+                    },
+                ))
+            }
+            _ => None,
+        },
+        ConnectionState::HandShake | ConnectionState::Transfer => None,
+    }
+}
+
 pub trait ToWitClientboundJava {
     fn to_wit(&self) -> ClientboundPacket;
 }

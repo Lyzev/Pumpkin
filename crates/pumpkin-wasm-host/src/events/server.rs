@@ -92,6 +92,24 @@ impl ToFromWasmEvent for PacketReceivedEvent {
     }
 }
 
+fn clientbound_java_packet(
+    packet: &(dyn std::any::Any + Send + Sync),
+    state: ProtoConnectionState,
+    packet_id: i32,
+    payload: &[u8],
+) -> ClientboundPacket {
+    generated_packets::clientbound_java_any_to_wit(packet)
+        .or_else(|| {
+            generated_packets::deserialize_java_clientbound_packet(
+                state,
+                packet_id,
+                payload,
+                pumpkin_data::packet::CURRENT_MC_VERSION,
+            )
+        })
+        .map_or(ClientboundPacket::Unknown, ClientboundPacket::Java)
+}
+
 impl ToFromWasmEvent for PacketSentEvent {
     type Wit = PacketSentEventData;
 
@@ -101,10 +119,12 @@ impl ToFromWasmEvent for PacketSentEvent {
             .expect("failed to add player resource");
 
         let packet = match self.player.client.as_ref() {
-            ClientPlatform::Java(_) => {
-                generated_packets::clientbound_java_any_to_wit(self.packet.as_ref())
-                    .map_or(ClientboundPacket::Unknown, ClientboundPacket::Java)
-            }
+            ClientPlatform::Java(java) => clientbound_java_packet(
+                self.packet.as_ref(),
+                java.connection_state.load(),
+                self.packet_id,
+                &self.payload,
+            ),
             ClientPlatform::Bedrock(_) => {
                 generated_packets::clientbound_bedrock_any_to_wit(self.packet.as_ref())
                     .map_or(ClientboundPacket::Unknown, ClientboundPacket::Bedrock)
@@ -613,6 +633,46 @@ mod tests {
         );
 
         assert!(packet.is_none());
+    }
+
+    #[test]
+    fn packet_sent_event_falls_back_to_raw_clientbound_decode() {
+        use pumpkin_protocol::ClientPacket;
+        use pumpkin_protocol::java::client::play::CKeepAlive as ProtocolCKeepAlive;
+
+        let version = pumpkin_data::packet::CURRENT_MC_VERSION;
+        let packet = ProtocolCKeepAlive::new(42);
+        let mut payload = Vec::new();
+        packet.write_packet_data(&mut payload, &version).unwrap();
+
+        let decoded = clientbound_java_packet(
+            &(),
+            ProtoConnectionState::Play,
+            ProtocolCKeepAlive::to_id(version),
+            &payload,
+        );
+
+        assert!(matches!(
+            decoded,
+            ClientboundPacket::Java(
+                crate::pumpkin::plugin::java_packets::ClientboundPacket::CKeepAlive(packet)
+            ) if packet.keep_alive_id == 42
+        ));
+    }
+
+    #[test]
+    fn packet_sent_event_prefers_typed_clientbound_packet() {
+        use pumpkin_protocol::java::client::play::CKeepAlive as ProtocolCKeepAlive;
+
+        let packet = ProtocolCKeepAlive::new(7);
+        let decoded = clientbound_java_packet(&packet, ProtoConnectionState::Play, 999, &[]);
+
+        assert!(matches!(
+            decoded,
+            ClientboundPacket::Java(
+                crate::pumpkin::plugin::java_packets::ClientboundPacket::CKeepAlive(packet)
+            ) if packet.keep_alive_id == 7
+        ));
     }
 
     #[test]

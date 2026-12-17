@@ -81,6 +81,42 @@ pub fn build_java_mapping() -> String {
     output.push_str("    }\n");
     output.push_str("}\n\n");
 
+    output.push_str("#[must_use]\n");
+    output.push_str("pub fn deserialize_java_clientbound_packet(state: ConnectionState, id: i32, mut payload: &[u8], version: JavaMinecraftVersion) -> Option<ClientboundPacket> {\n");
+    output.push_str("    match state {\n");
+
+    let client_state_variants = &[
+        ("config", "Config"),
+        ("login", "Login"),
+        ("play", "Play"),
+        ("status", "Status"),
+    ];
+    for (state, variant) in client_state_variants {
+        let mut arms = String::new();
+        process_packets(
+            &format!("../../crates/pumpkin-protocol/src/java/client/{}", state),
+            state,
+            &mut arms,
+            "java_packet",
+            "ClientboundPacket",
+            &format!("pumpkin_protocol::java::client::{}", state),
+            MappingMode::Deserialize,
+        );
+        if arms.is_empty() {
+            output.push_str(&format!("        ConnectionState::{variant} => None,\n"));
+        } else {
+            output.push_str(&format!(
+                "        ConnectionState::{variant} => match id {{\n"
+            ));
+            output.push_str(&arms);
+            output.push_str("            _ => None,\n");
+            output.push_str("        },\n");
+        }
+    }
+
+    output.push_str("        ConnectionState::HandShake | ConnectionState::Transfer => None,\n");
+    output.push_str("    }\n}\n\n");
+
     output.push_str("pub trait ToWitClientboundJava {\n");
     output.push_str("    fn to_wit(&self) -> ClientboundPacket;\n");
     output.push_str("}\n\n");
@@ -629,11 +665,28 @@ fn parse_packet_file(
 ) {
     let content = fs::read_to_string(path).expect("Failed to read file");
     let file = syn::parse_file(&content).expect("Failed to parse file");
+    let implements_server_packet = file.items.iter().any(|item| {
+        matches!(
+            item,
+            Item::Impl(imp)
+                if imp.trait_.as_ref().is_some_and(|(path, _)| {
+                    path.segments
+                        .last()
+                        .is_some_and(|segment| segment.ident == "ServerPacket")
+                })
+        )
+    });
 
     for item in file.items {
         match item {
             Item::Struct(s) if has_attr(&s.attrs, attr_name) => {
                 if s.ident == "CHandshake" {
+                    continue;
+                }
+                if mode == MappingMode::Deserialize
+                    && rust_path_prefix.contains("java::client")
+                    && !implements_server_packet
+                {
                     continue;
                 }
                 process_struct(
@@ -803,9 +856,6 @@ fn emit_struct_output(
             output.push_str("        }\n");
         }
         MappingMode::Deserialize => {
-            if rust_path_prefix.contains("client") {
-                return;
-            }
             if rust_path_prefix.contains("java") {
                 output.push_str(&format!(
                     "        id if id == {}::{}::to_id(version) => {{\n",
