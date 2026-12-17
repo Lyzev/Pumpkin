@@ -1,5 +1,5 @@
 use heck::{ToPascalCase, ToSnakeCase};
-use std::{fs, path::Path};
+use std::{collections::HashMap, fs, path::Path};
 use syn::{Attribute, Fields, Item};
 
 pub fn build_java_mapping() -> String {
@@ -240,6 +240,179 @@ fn get_type_info(ty: &syn::Type) -> (String, bool, bool) {
         }
         _ => (String::new(), false, false),
     }
+}
+
+fn generic_inner<'a>(ty: &'a syn::Type, container: &str) -> Option<&'a syn::Type> {
+    let syn::Type::Path(tp) = ty else {
+        return None;
+    };
+    let segment = tp.path.segments.last()?;
+    if segment.ident != container {
+        return None;
+    }
+    let syn::PathArguments::AngleBracketed(args) = &segment.arguments else {
+        return None;
+    };
+    args.args.iter().find_map(|arg| match arg {
+        syn::GenericArgument::Type(inner) => Some(inner),
+        _ => None,
+    })
+}
+
+fn is_u8_slice(ty: &syn::Type) -> bool {
+    match ty {
+        syn::Type::Reference(reference) => is_u8_slice(&reference.elem),
+        syn::Type::Slice(slice) => matches!(
+            &*slice.elem,
+            syn::Type::Path(tp)
+                if tp.path.segments.last().is_some_and(|segment| segment.ident == "u8")
+        ),
+        _ => false,
+    }
+}
+
+fn is_borrowed_str(ty: &syn::Type) -> bool {
+    matches!(
+        ty,
+        syn::Type::Reference(reference)
+            if matches!(
+                &*reference.elem,
+                syn::Type::Path(tp)
+                    if tp.path.segments.last().is_some_and(|segment| segment.ident == "str")
+            )
+    )
+}
+
+fn is_owned_string(ty: &syn::Type) -> bool {
+    matches!(
+        ty,
+        syn::Type::Path(tp)
+            if tp.path.segments.last().is_some_and(|segment| segment.ident == "String")
+    )
+}
+
+fn is_owned_bytes(ty: &syn::Type) -> bool {
+    let syn::Type::Path(tp) = ty else {
+        return false;
+    };
+    let Some(segment) = tp.path.segments.last() else {
+        return false;
+    };
+    if segment.ident == "Bytes" {
+        return true;
+    }
+    if segment.ident == "Vec" {
+        let syn::PathArguments::AngleBracketed(args) = &segment.arguments else {
+            return false;
+        };
+        return args.args.iter().any(|arg| {
+            matches!(
+                arg,
+                syn::GenericArgument::Type(syn::Type::Path(inner))
+                    if inner.path.segments.last().is_some_and(|segment| segment.ident == "u8")
+            )
+        });
+    }
+    false
+}
+
+fn convert_special_value(
+    ty: &syn::Type,
+    src: &str,
+    dst: &str,
+    mode: MappingMode,
+    rust_path_prefix: &str,
+    helper_enums: &HashMap<String, Vec<String>>,
+) -> Option<(String, String)> {
+    if let Some(inner) = generic_inner(ty, "Option") {
+        if is_u8_slice(inner) {
+            let expr = match mode {
+                MappingMode::Serialize => format!("{src}.as_deref()"),
+                MappingMode::Deserialize | MappingMode::ToWit => {
+                    format!("{src}.map(|value| value.to_vec())")
+                }
+                MappingMode::Downcast => String::new(),
+            };
+            return Some((String::new(), expr));
+        }
+        if is_borrowed_str(inner) {
+            let expr = match mode {
+                MappingMode::Serialize => format!("{src}.as_deref()"),
+                MappingMode::Deserialize | MappingMode::ToWit => {
+                    format!("{src}.map(|value| value.to_string())")
+                }
+                MappingMode::Downcast => String::new(),
+            };
+            return Some((String::new(), expr));
+        }
+        if is_owned_string(inner) || is_owned_bytes(inner) {
+            let expr = match mode {
+                MappingMode::Serialize | MappingMode::ToWit => format!("{src}.clone()"),
+                MappingMode::Deserialize => src.to_string(),
+                MappingMode::Downcast => String::new(),
+            };
+            return Some((String::new(), expr));
+        }
+        return None;
+    }
+    if let Some(inner) = generic_inner(ty, "Vec") {
+        if is_borrowed_str(inner) {
+            return match mode {
+                MappingMode::Serialize => {
+                    let tmp = dst.replace('.', "_");
+                    Some((
+                        format!(
+                            "let vec_{tmp}: Vec<&str> = {src}.iter().map(|value| value.as_str()).collect();\n"
+                        ),
+                        format!("vec_{tmp}"),
+                    ))
+                }
+                MappingMode::Deserialize | MappingMode::ToWit => Some((
+                    String::new(),
+                    format!("{src}.iter().map(|value| value.to_string()).collect()"),
+                )),
+                MappingMode::Downcast => Some((String::new(), String::new())),
+            };
+        }
+        if is_owned_string(inner) || is_owned_bytes(inner) {
+            let expr = match mode {
+                MappingMode::Serialize | MappingMode::ToWit => format!("{src}.clone()"),
+                MappingMode::Deserialize => src.to_string(),
+                MappingMode::Downcast => String::new(),
+            };
+            return Some((String::new(), expr));
+        }
+        return None;
+    }
+    let syn::Type::Path(tp) = ty else {
+        return None;
+    };
+    let ident = tp.path.segments.last()?.ident.to_string();
+    let variants = helper_enums.get(&ident)?;
+    let wit_enum = ident.to_pascal_case();
+    let packet_ns = if rust_path_prefix.contains("java") {
+        "java_packets"
+    } else {
+        "bedrock_packets"
+    };
+    let wit_path = format!("crate::pumpkin::plugin::{packet_ns}::{wit_enum}");
+    let protocol_path = format!("{rust_path_prefix}::{ident}");
+    let arms = variants
+        .iter()
+        .map(|variant| match mode {
+            MappingMode::Serialize => {
+                format!("{wit_path}::{variant} => {protocol_path}::{variant}")
+            }
+            MappingMode::Deserialize | MappingMode::ToWit => {
+                format!("{protocol_path}::{variant} => {wit_path}::{variant}")
+            }
+            MappingMode::Downcast => String::new(),
+        })
+        .collect::<Vec<_>>();
+    Some((
+        String::new(),
+        format!("match {} {{ {} }}", src, arms.join(", ")),
+    ))
 }
 
 /// Generates the conversion of a value according to its type.
@@ -629,6 +802,24 @@ fn parse_packet_file(
 ) {
     let content = fs::read_to_string(path).expect("Failed to read file");
     let file = syn::parse_file(&content).expect("Failed to parse file");
+    let helper_enums: HashMap<String, Vec<String>> = file
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Enum(e)
+                if matches!(e.vis, syn::Visibility::Public(_))
+                    && e.generics.type_params().next().is_none()
+                    && e.generics.const_params().next().is_none()
+                    && e.variants.iter().all(|v| matches!(v.fields, Fields::Unit)) =>
+            {
+                Some((
+                    e.ident.to_string(),
+                    e.variants.iter().map(|v| v.ident.to_string()).collect(),
+                ))
+            }
+            _ => None,
+        })
+        .collect();
 
     for item in file.items {
         match item {
@@ -644,6 +835,7 @@ fn parse_packet_file(
                     variant_prefix,
                     rust_path_prefix,
                     mode,
+                    &helper_enums,
                 );
             }
             Item::Enum(e) if has_attr(&e.attrs, attr_name) => {
@@ -670,6 +862,7 @@ fn process_struct(
     variant_prefix: &str,
     rust_path_prefix: &str,
     mode: MappingMode,
+    helper_enums: &HashMap<String, Vec<String>>,
 ) {
     let struct_name = s.ident.to_string();
     let wit_case = if state == "play" {
@@ -718,15 +911,26 @@ fn process_struct(
                 MappingMode::Downcast => String::new(),
             };
 
-            let (prep, expr, ok) = convert_value(
-                &type_ident,
-                is_ref,
-                is_slice,
+            let (prep, expr, ok) = if let Some((prep, expr)) = convert_special_value(
+                &field.ty,
                 &src,
-                Some(&wit_field),
+                &wit_field,
                 mode,
-                "            ",
-            );
+                rust_path_prefix,
+                helper_enums,
+            ) {
+                (prep, expr, true)
+            } else {
+                convert_value(
+                    &type_ident,
+                    is_ref,
+                    is_slice,
+                    &src,
+                    Some(&wit_field),
+                    mode,
+                    "            ",
+                )
+            };
 
             if !ok {
                 possible = false;

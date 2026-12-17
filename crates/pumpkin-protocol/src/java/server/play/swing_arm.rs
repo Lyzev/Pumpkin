@@ -2,24 +2,15 @@ use crate::{
     ServerPacket,
     ser::{NetworkReadExt, ReadingError},
 };
-use pumpkin_data::packet::serverbound::play::{PUNCH, SWING};
+use pumpkin_data::packet::serverbound::play::PUNCH;
+use pumpkin_macros::java_packet;
 use pumpkin_util::version::JavaMinecraftVersion;
 
 use crate::VarInt;
 
+#[java_packet(PUNCH)]
 pub struct SSwingArm {
     pub hand: VarInt,
-}
-
-/// 26.3 replaced the swing packet with punch, which no longer tells us the hand.
-impl crate::packet::MultiVersionJavaPacket for SSwingArm {
-    fn to_id(version: JavaMinecraftVersion) -> i32 {
-        if version >= JavaMinecraftVersion::V_26_3 {
-            PUNCH.to_id(version)
-        } else {
-            SWING.to_id(version)
-        }
-    }
 }
 
 impl<'a> ServerPacket<'a> for SSwingArm {

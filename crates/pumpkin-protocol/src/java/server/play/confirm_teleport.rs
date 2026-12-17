@@ -1,26 +1,19 @@
 use crate::{
-    MultiVersionJavaPacket, ServerPacket, VarInt,
+    ServerPacket, VarInt,
     ser::{NetworkReadExt, ReadingError},
 };
+use pumpkin_data::packet::serverbound::play::ACCEPT_TELEPORTATION;
+use pumpkin_macros::java_packet;
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_util::version::JavaMinecraftVersion;
 
+#[java_packet(ACCEPT_TELEPORTATION)]
 pub struct SConfirmTeleport {
     pub teleport_id: VarInt,
     // Only sent since 26.3
     pub position: Vector3<f64>,
     pub yaw: f32,
     pub pitch: f32,
-}
-
-impl MultiVersionJavaPacket for SConfirmTeleport {
-    fn to_id(version: JavaMinecraftVersion) -> i32 {
-        if version >= JavaMinecraftVersion::V_1_9 {
-            0
-        } else {
-            -1
-        }
-    }
 }
 
 impl<'a> ServerPacket<'a> for SConfirmTeleport {

@@ -1508,7 +1508,7 @@ interface java-packets {
     old-diameter: f64,
     /// The diameter the border is moving toward.
     new-diameter: f64,
-    /// The time (in milliseconds) it will take to reach `new_diameter`.
+    /// The time (in game ticks) it will take to reach `new_diameter`.
     speed: s64,
     /// The maximum distance a player can be teleported by a portal
     /// before the border prevents the teleport.
@@ -2443,6 +2443,7 @@ interface java-packets {
     s-close-container(s-close-container),
     s-command-suggestion(s-command-suggestion),
     s-configuration-acknowledged,
+    s-confirm-teleport(s-confirm-teleport),
     s-container-button-click(s-container-button-click),
     s-container-slot-state-changed(s-container-slot-state-changed),
     /// Response to a `CCookieRequest` (play) from the server.
@@ -2496,6 +2497,7 @@ interface java-packets {
     s-set-structure-block(s-set-structure-block),
     s-set-test-block(s-set-test-block),
     s-spectate-entity(s-spectate-entity),
+    s-swing-arm(s-swing-arm),
     s-teleport-to-entity(s-teleport-to-entity),
     s-test-instance-block-action(s-test-instance-block-action),
     s-update-sign(s-update-sign),

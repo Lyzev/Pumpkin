@@ -601,7 +601,7 @@ mod tests {
     ];
 
     #[test]
-    fn play_packet_is_not_decoded_as_config_packet_with_the_same_id() {
+    fn play_confirm_teleport_is_decoded_in_play_state() {
         let version = pumpkin_data::packet::CURRENT_MC_VERSION;
         let id = pumpkin_protocol::java::server::play::SConfirmTeleport::to_id(version);
 
@@ -612,7 +612,106 @@ mod tests {
             version,
         );
 
-        assert!(packet.is_none());
+        assert!(matches!(
+            packet,
+            Some(crate::pumpkin::plugin::java_packets::ServerboundPacket::SConfirmTeleport(
+                packet
+            )) if packet.teleport_id == 1
+        ));
+    }
+
+    #[test]
+    fn play_packet_views_decode_remaining_mapped_packets() {
+        use crate::pumpkin::plugin::java_packets::ServerboundPacket as JavaServerboundPacket;
+        use pumpkin_protocol::ClientPacket;
+        use pumpkin_protocol::VarInt;
+        use pumpkin_protocol::java::server::play::{
+            Action, SChatMessage, SEditBook, SPlayerCommand, SSwingArm,
+        };
+
+        let version = pumpkin_data::packet::CURRENT_MC_VERSION;
+
+        let signature = [3; 256];
+        let chat = SChatMessage {
+            message: "hello",
+            timestamp: 1,
+            salt: 2,
+            signature: Some(&signature),
+            message_count: VarInt(5),
+            acknowledged: &[6, 7, 8],
+            checksum: 9,
+        };
+        let mut payload = Vec::new();
+        chat.write_packet_data(&mut payload, &version).unwrap();
+        assert!(matches!(
+            generated_packets::deserialize_java_serverbound_packet(
+                ProtoConnectionState::Play,
+                SChatMessage::to_id(version),
+                &payload,
+                version,
+            ),
+            Some(JavaServerboundPacket::SChatMessage(packet))
+                if packet.message == "hello"
+                    && packet.signature == Some(vec![3; 256])
+                    && packet.acknowledged == vec![6, 7, 8]
+        ));
+
+        let book = SEditBook {
+            slot: VarInt(1),
+            pages: vec!["page one", "page two"],
+            title: Some("title"),
+        };
+        let mut payload = Vec::new();
+        book.write_packet_data(&mut payload, &version).unwrap();
+        assert!(matches!(
+            generated_packets::deserialize_java_serverbound_packet(
+                ProtoConnectionState::Play,
+                SEditBook::to_id(version),
+                &payload,
+                version,
+            ),
+            Some(JavaServerboundPacket::SEditBook(packet))
+                if packet.slot == 1
+                    && packet.pages == ["page one", "page two"]
+                    && packet.title.as_deref() == Some("title")
+        ));
+
+        let command = SPlayerCommand {
+            entity_id: VarInt(2),
+            action: Action::LeaveBed,
+            jump_boost: VarInt(3),
+        };
+        let mut payload = Vec::new();
+        command.write_packet_data(&mut payload, &version).unwrap();
+        assert!(matches!(
+            generated_packets::deserialize_java_serverbound_packet(
+                ProtoConnectionState::Play,
+                SPlayerCommand::to_id(version),
+                &payload,
+                version,
+            ),
+            Some(JavaServerboundPacket::SPlayerCommand(packet))
+                if packet.entity_id == 2
+                    && matches!(
+                        packet.action,
+                        crate::pumpkin::plugin::java_packets::Action::LeaveBed
+                    )
+                    && packet.jump_boost == 3
+        ));
+
+        let swing = SSwingArm { hand: VarInt(1) };
+        let version = pumpkin_util::version::JavaMinecraftVersion::V_1_21_5;
+        let mut payload = Vec::new();
+        swing.write_packet_data(&mut payload, &version).unwrap();
+        assert!(matches!(
+            generated_packets::deserialize_java_serverbound_packet(
+                ProtoConnectionState::Play,
+                SSwingArm::to_id(version),
+                &payload,
+                version,
+            ),
+            Some(JavaServerboundPacket::SSwingArm(packet)) if packet.hand == 1
+        ));
     }
 
     #[test]
